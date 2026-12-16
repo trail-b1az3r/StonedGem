@@ -702,23 +702,28 @@ pub fn global_png(h: &Hypertheme, w: u32, ht: u32) -> Option<Result<Vec<u8>, Str
 }
 
 /// A power theme's `animations.zsg` as a looping sprite sheet: `frames`
-/// frames of `w`×`h` side by side (frame `i` drawn with `t = i / frames`),
-/// as one PNG. The shader runs on the CPU, so keep it small and scale it up.
+/// frames of `w`×`h`, left to right and then on to the next row (as Qt's
+/// AnimatedSprite reads them), frame `i` drawn with `t = i / frames`, as
+/// one PNG. Rows keep the sheet within 4096 pixels a side. The shader runs
+/// on the CPU, so keep it small and scale it up.
 pub fn animations_sheet(h: &Hypertheme, w: u32, ht: u32, frames: u32) -> Option<Result<Vec<u8>, String>> {
     if !h.is_power() {
         return None;
     }
     let src = h.files.get("animations.zsg")?;
     Some((|| {
+        let max = stonedgem_zsharp::canvas::MAX_SIDE as i32;
         let (w, ht, frames) = (w.clamp(1, 1024) as i32, ht.clamp(1, 1024) as i32, frames.clamp(1, 120) as i32);
-        if w as i64 * frames as i64 > 16384 {
-            return Err("animations.zsg: the sheet would be wider than 16384 pixels; use fewer frames or a smaller size".into());
+        let cols = (max / w).clamp(1, frames);
+        let rows = (frames + cols - 1) / cols;
+        if ht * rows > max {
+            return Err(format!("animations.zsg: {frames} frames of {w}×{ht} don't fit in a {max}×{max} sheet; use fewer frames or a smaller size"));
         }
         let m = stonedgem_zsharp::zsg::Module::parse(src)?;
-        let c = stonedgem_zsharp::canvas::Canvas::new((w * frames) as i64, ht as i64)?;
+        let c = stonedgem_zsharp::canvas::Canvas::new((w * cols) as i64, (ht * rows) as i64)?;
         for i in 0..frames {
             let u = HashMap::from([("t".to_string(), i as f32 / frames as f32)]);
-            c.shade(&m, "animations", (i * w, 0, w, ht), &u)?;
+            c.shade(&m, "animations", ((i % cols) * w, (i / cols) * ht, w, ht), &u)?;
         }
         c.png()
     })())

@@ -139,6 +139,11 @@ fn animation_parts() {
     assert_eq!(&png[1..4], b"PNG");
     let be = |i: usize| u32::from_be_bytes([png[i], png[i + 1], png[i + 2], png[i + 3]]);
     assert_eq!((be(16), be(20)), (320, 25));
+    // Liquid Glass's own sheet (36 frames of 320×200) is wider than a
+    // canvas can be, so it wraps into rows: 12 a row, 3 rows.
+    let big = stonedgem_hypertheme::animations_sheet(&h, 320, 200, 36).unwrap().expect("Liquid Glass sheet");
+    let be = |i: usize| u32::from_be_bytes([big[i], big[i + 1], big[i + 2], big[i + 3]]);
+    assert_eq!((be(16), be(20)), (3840, 600));
     // A broken animations.zsg is refused when installed.
     let (mut files, assets) = (h.files.clone(), h.assets.clone());
     files.insert("animations.zsg".into(), "fragment wrong(uv: vec2) -> color { return vec4(1.0) }".into());
